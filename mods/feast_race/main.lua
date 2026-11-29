@@ -1,20 +1,33 @@
 -- detect foods that have on_use, and have a group containing "food", and itemname not containing "raw"
--- todo: There are duplicates for some reason in core.registered_items, using hash map to ensure unique entries
+-- todo: clear inventory on initialize/finish
+-- todo: There are duplicates for some reason in core.registered_items, using hash table to ensure unique entries
 -- todo: using tph_eating with other mods causes overwriting and not finding items with is_edible below
     -- Should be marked with tph_eating for groups, but checking this wasn't working
 -- todo: Animalia eggs have food group, but aren't edible. tph_eating has custom is_edible function for handling cases    
-    
-feast_foods_hash = {}
-feast_foods = {}
-local tph_eating_enabled = false
+
+-- todo: namespace functions
+
+feast_race = {}
+feast_race.foods_hash = {}
+feast_race.foods = {}
+feast_race.tph_eating_enabled = false
+feast_race.huds = {}
+feast_race.scores = {}
+feast_race.slow_status = {}
+feast_race.started = false
+feast_race.finishing = false
+
+feast_race.width = 8 -- half the width
+feast_race.length = 100
+
 if core.get_modpath("tph_eating") then
-    tph_eating_enabled = true
+    feast_race.tph_eating_enabled = true
 end
 core.register_on_mods_loaded(function()
     for item, def in pairs(core.registered_items) do
         if def.groups then            
             for groupname, val in pairs(def.groups) do                
-                -- exclude Raw meats, use if it's a food group with on_use (if tph isn't being used)
+                -- use if it's a food group with on_use (if tph isn't being used)
                 -- otherwise, need to match to the tph_eating group because on_use is removed.
                 -- todo: still not perfect wheat and other stuff still seem to show up (wheat, flour, throwable eggs            
                 local is_edible = true -- def.description:match("Raw")==nil
@@ -22,33 +35,38 @@ core.register_on_mods_loaded(function()
                         (
                             groupname:match("food")~=nil
                             and def.on_use~=nil
-                            and not tph_eating_enabled
+                            and not feast_race.tph_eating_enabled
                         ) 
                         or 
                         (
                             groupname:match("tph_eating")~=nil
                             and def.on_use~=nil
                         )
+                        or
+                        (
+                            groupname:match("eatable")~=nil
+                        )
                     )                        
                 if is_edible then
-                    if not feast_foods_hash[item] then
-                        feast_foods_hash[item] = 1
-                        feast_foods[#feast_foods + 1] = item                                           
+                    if not feast_race.foods_hash[item] then
+                        feast_race.foods_hash[item] = 1
+                        feast_race.foods[#feast_race.foods + 1] = item                                           
                     end
                 end
                 -- update and force secondary use to eat     
                 -- todo: make a configurable setting           
-                local on_use = def.on_use
-                core.override_item(item, {
-                    on_secondary_use = on_use
-                })
-                def.on_use = nil
+                if not feast_race.tph_eating_enabled then
+                    local on_use = def.on_use
+                    core.override_item(item, {
+                        on_secondary_use = on_use
+                    })
+                    def.on_use = nil
+                end
             end
         end
     end
 end)
 
-local feast_huds = {}
 local hud_def = {
     type = "text", -- string
     -- Type of element, can be "compass", "hotbar" (46 ¹), "image", "image_waypoint",
@@ -80,7 +98,6 @@ local hud_def = {
 
     hideable = true, -- bool
 }
-local feast_scores = {}
 
 -- todo: change this so food spawning only happens once / is controlled
 -- stuck in ground, respawning?
@@ -92,91 +109,222 @@ core.register_on_joinplayer(function(player)
         player:set_pos({x=0,y=-1,z=0})
         local player_name = player:get_player_name()
         
-        feast_huds[player_name] = player:hud_add(hud_def)
-        feast_scores[player_name] = 0
+        feast_race.huds[player_name] = player:hud_add(hud_def)
+        feast_race.scores[player_name] = 0
+        feast_race.slow_status[player_name] = 0
 
-        if (meta:get_int("feast_intiialized") == 1) then
-            return
-        end
-
-        meta:set_int("feast_intiialized", 1)
-        core.chat_send_player(player:get_player_name(), "Foods: "..#feast_foods)        
-        generate_level()
+        initialize_level()
     end)	
 end)
 
-function generate_level()
+function initialize_level()
     -- generate floor below player in world
-    local width = 8 -- half the width
-    local length = 100
+    feast_race.started = false
+    feast_race.finishing = false
 
     local players = minetest.get_connected_players()
 	for i = 1, #players do
-		players[i]:set_pos({x=-5,y=-1,z=0})
+		players[i]:set_pos({x=-15,y=-1,z=0})
+        players[i]:set_look_horizontal(-3.14/2)        
 	end
 
     -- remove item entities
-    for id,entity in pairs(core.luaentities) do
-        local name = entity.name
-        if entity.object and entity.object:is_valid() and entity.name == "__builtin:item" then
-            entity.object:remove()
-        end
-    end
-
-    -- wall at the end
     core.after(0.1, function()
-        for j=-width,width do
-            core.set_node( {x=101, y=-1, z=j}, {name="feast_race:block"})
-            core.set_node( {x=101, y=0, z=j}, {name="feast_race:block"})
-            core.set_node( {x=101, y=1, z=j}, {name="feast_race:block"})
+        for id,entity in pairs(core.luaentities) do
+            local name = entity.name
+            if entity.object and entity.object:is_valid() and entity.name == "__builtin:item" then
+                entity.object:remove()
+            end
+        end
+    end)
+
+    -- start line
+    core.after(0.1, function()
+        for j=-feast_race.width,feast_race.width do
+            core.set_node( {x=-5, y=-2, z=j}, {name="feast_race:start"})
+        end
+    end)
+
+    -- finish/wall at the end
+    core.after(0.1, function()
+        for j=-feast_race.width,feast_race.width do
+            core.set_node( {x=101, y=-2, z=j}, {name="feast_race:finish"})
+            core.set_node( {x=102, y=-1, z=j}, {name="feast_race:block"})
+            core.set_node( {x=102, y=0, z=j}, {name="feast_race:block"})
+            core.set_node( {x=102, y=1, z=j}, {name="feast_race:block"})
         end
     end)
 
     -- clear previous level
-    for i=-10,length do
-        for j=-width,width do
+    for i=-10,feast_race.length do
+        for j=-feast_race.width,feast_race.width do
             minetest.after(math.max(0,i/100), function()
                 core.remove_node({x=i, y=-2, z=j})                  
                 core.remove_node({x=i, y=-1, z=j})                  
+                core.remove_node({x=i, y=0, z=j})   
+                core.remove_node({x=i, y=1, z=j})   
             end)
         end
     end
     
-    for i=-10,length do
-        for j=-width,width do
+    -- initial platform generation
+    for i=-20,0 do
+        for j=-feast_race.width,feast_race.width do
             local p = {x=i, y=-2, z=j}
             minetest.after(math.max(0,i/5), function()
-                core.set_node( p, {name="feast_race:block"})                        
-            end)
-        end
-        -- at intervals of i, set a random table at an J position
-        if i>0 && i%3==0 then
-            local rnd_j = math.floor(math.random(width*2))-width
-            minetest.after(math.max(0,i/5), function()
-                core.set_node({x=i, y=-1, z=rnd_j}, {name="feast_race:table"})
-                core.add_item({x=i,y=0,z=rnd_j}, ItemStack(feast_foods[math.random(#feast_foods)]))            
-            end)
+                core.set_node( p, {name="feast_race:block"})   
+            end)                     
         end
     end
-    -- reset when wall reaches end
-    minetest.after(length/5, function()        
-        generate_level()
-    end)
 end
 
 -- update score on item eat
 core.register_on_item_eat(function(hp_change, replace_with_item, itemstack, user, pointed_thing)
     local player_name = user:get_player_name()
-    feast_scores[player_name] += hp_change
-    user:hud_change(feast_huds[player_name], 'text', "Feast Score: "..feast_scores[player_name]*10)
+    feast_race.scores[player_name] += hp_change
+    user:hud_change(feast_race.huds[player_name], 'text', "Feast Score: "..feast_race.scores[player_name]*10)
 
-    -- for raw/damaging foods, slow down temporarily
-    if itemstack:get_short_description():match("Raw") or hp_change<0 then
-        user:set_physics_override({speed=1})
-        core.after(3, function()
-            user:set_physics_override({speed=1.5})
-        end)
+    -- slowing down after eating, worse for raw/damaging foods
+    if itemstack:get_short_description():match("Raw") or hp_change<0 then        
+        user:set_physics_override({speed=0.9})
+        feast_race.slow_status[player_name] = 3
+    else        
+        user:set_physics_override({speed=1.1})
+        feast_race.slow_status[player_name] = 2
     end
 end)
 
+function start_race()
+    core.chat_send_all("Race starting in 3 seconds...")
+    -- feast_race.foods)
+    core.after(3, function()
+        core.chat_send_all("GO!")
+    end)
 
+    -- math.randomseed(123) -- todo: use file seed and increment each generation?
+
+    -- reset player scores and move positions to starting line
+    local players = minetest.get_connected_players()
+	for i = 1, #players do
+        local player = players[i]
+        local player_name = player:get_player_name()
+        
+        feast_race.scores[player_name]=0;
+        if feast_race.huds[player_name] then
+            player:hud_change(feast_race.huds[player_name], 'text', "Feast Score: "..feast_race.scores[player_name]*10)
+        end
+        local pos = player:get_pos()
+        pos.x = -5;
+        player:set_pos({x=-5, y=pos.y, z=pos.z})
+
+        -- stop player until race begins
+        local vel = player:get_velocity()
+        player:add_velocity(-vel)
+        player:set_physics_override({speed=0.1})              
+        core.after(0.5, function()
+            local vel = player:get_velocity()
+            player:add_velocity(-vel)
+            player:set_physics_override({speed=0.01})
+            player:set_pos({x=-5, y=pos.y, z=pos.z})
+        end)
+        core.after(3, function()            
+            player:set_physics_override({speed=1.5})
+        end)
+
+        feast_race.slow_status[player_name] = 0
+    end
+
+    feast_race.started = true
+    for i=1,feast_race.length do
+        for j=-feast_race.width,feast_race.width do
+            local p = {x=i, y=-2, z=j}
+            -- little pits near the end, and every 12 rows
+            if i>feast_race.length*.75 and i%12>6 and i%3~=0 then
+                p.y-=1
+            elseif (i%12==1 or i%12==2) then
+                p.y-=1
+            end
+            minetest.after(math.max(0,i/5), function()
+                core.set_node( p, {name="feast_race:block"})                        
+            end)      
+            -- ceiling   
+            local height = math.min(6,3+feast_race.width-math.abs(j))
+            minetest.after(math.max(0,i/5), function()
+                core.set_node( {x=p.x,y=height,z=p.z}, {name="feast_race:block_gold"})                        
+            end)     
+        end
+        -- lights
+        if i%3==0 then
+            minetest.after(math.max(0,i/5), function()
+                core.set_node({x=i, y=3, z=0}, {name="feast_race:light"})
+                core.set_node({x=i, y=3, z=-4}, {name="feast_race:light"})
+                core.set_node({x=i, y=3, z=4}, {name="feast_race:light"})
+            end)
+        end
+        -- walls
+        for j=-2,2 do
+            -- windows
+            if i%3==2 and (j==0 or j==1) then
+                continue
+            end
+            core.after(math.max(0,i/5), function()
+                core.set_node({x=i,y=j,z=-feast_race.width-1}, {name="feast_race:block_gold"})
+                core.set_node({x=i,y=j,z=feast_race.width+1}, {name="feast_race:block_gold"})
+            end)
+        end
+
+        -- at intervals of i, set a random table at an J position
+        if i%3==0 then
+            local rnd_j = math.floor(math.random(feast_race.width*2))-feast_race.width
+            minetest.after(math.max(0,i/5), function()
+                core.set_node({x=i, y=-1, z=rnd_j}, {name="feast_race:table"})
+                core.add_item({x=i,y=0,z=rnd_j}, ItemStack(feast_race.foods[math.random(#feast_race.foods)]))            
+            end)
+        elseif i%6==5 then
+            -- small tower
+            local rnd_j = math.floor(math.random(feast_race.width*2))-feast_race.width
+            minetest.after(math.max(0,i/5), function()
+                for k=-1,1 do
+                    core.set_node({x=i, y=-2, z=rnd_j+k}, {name="feast_race:block"})
+                    core.set_node({x=i, y=-1, z=rnd_j+k}, {name="feast_race:block"})
+                    core.set_node({x=i, y=0, z=rnd_j+k}, {name="feast_race:block"})
+                    core.set_node({x=i, y=1, z=rnd_j+k}, {name="feast_race:block"})
+                end
+            end)
+        end
+    end
+end
+
+
+-- race starting / finishing
+core.register_globalstep(function(dtime)
+    local players = minetest.get_connected_players()
+	for i = 1, #players do
+        local player = players[i]
+        local player_name = player:get_player_name()
+        local pos = player:get_pos()
+		pos = {x = pos.x, y = pos.y - 0.2, z = pos.z}
+        local foot_node = core.get_node(pos)
+        
+        if foot_node.name == "feast_race:start" and not feast_race.started then
+            start_race()
+        elseif foot_node.name == "feast_race:finish" and not feast_race.finishing then
+            feast_race.finishing = true
+            core.chat_send_all("Race ending in 5 seconds... EAT UP!")
+            core.after(5, function()
+                initialize_level()    
+                core.chat_send_all("-- RESULTS --")        
+                for pname,score in pairs(feast_race.scores) do
+                    core.chat_send_all(pname..": "..score*10)        
+                end
+            end)
+        end
+
+        if feast_race.slow_status[player_name] and feast_race.slow_status[player_name] > 0 then
+            feast_race.slow_status[player_name] -= dtime
+            if (feast_race.slow_status[player_name] <= 0) then
+                player:set_physics_override({speed=1.5})
+            end
+        end
+	end
+end)

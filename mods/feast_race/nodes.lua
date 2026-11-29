@@ -1,4 +1,3 @@
-
 -- The hand
 minetest.register_item(":", {
 	type = "none",
@@ -22,11 +21,38 @@ minetest.register_node("feast_race:block", {
 	groups = {cracky = 3, stone = 1},
 })
 
+minetest.register_node("feast_race:block_gold", {
+	description = "Feast Race Block Gold",
+	tiles = {"feast_race_block_gold.png"},
+	groups = {cracky = 3, stone = 1},
+})
+
+minetest.register_node("feast_race:light", {
+	description = "Feast Race Light",
+	tiles = {"feast_race_light.png"},
+	groups = {cracky = 3, stone = 1},
+	light_source = 20,
+})
+
+
 minetest.register_node("feast_race:table", {
 	description = "Feast Race Table",
 	tiles = {"feast_race_table_top.png", "feast_race_block.png",
         "feast_race_table_side.png", "feast_race_table_side.png",
         "feast_race_table_side.png", "feast_race_table_side.png"},
+	groups = {cracky = 3, stone = 1},
+	light_source = 8,
+})
+
+minetest.register_node("feast_race:start", {
+	description = "Feast Race Start",
+	tiles = {"feast_race_start.png"},
+	groups = {cracky = 3, stone = 1},
+})
+
+minetest.register_node("feast_race:finish", {
+	description = "Feast Race Finish",
+	tiles = {"feast_race_finish.png"},
 	groups = {cracky = 3, stone = 1},
 })
 
