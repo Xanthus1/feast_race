@@ -101,14 +101,47 @@ core.register_on_joinplayer(function(player)
 
         meta:set_int("feast_intiialized", 1)
         core.chat_send_player(player:get_player_name(), "Foods: "..#feast_foods)        
-        generate_food()
+        generate_level()
     end)	
 end)
 
-function generate_food()
+function generate_level()
     -- generate floor below player in world
     local width = 8 -- half the width
     local length = 100
+
+    local players = minetest.get_connected_players()
+	for i = 1, #players do
+		players[i]:set_pos({x=-5,y=-1,z=0})
+	end
+
+    -- remove item entities
+    for id,entity in pairs(core.luaentities) do
+        local name = entity.name
+        if entity.object and entity.object:is_valid() and entity.name == "__builtin:item" then
+            entity.object:remove()
+        end
+    end
+
+    -- wall at the end
+    core.after(0.1, function()
+        for j=-width,width do
+            core.set_node( {x=101, y=-1, z=j}, {name="feast_race:block"})
+            core.set_node( {x=101, y=0, z=j}, {name="feast_race:block"})
+            core.set_node( {x=101, y=1, z=j}, {name="feast_race:block"})
+        end
+    end)
+
+    -- clear previous level
+    for i=-10,length do
+        for j=-width,width do
+            minetest.after(math.max(0,i/100), function()
+                core.remove_node({x=i, y=-2, z=j})                  
+                core.remove_node({x=i, y=-1, z=j})                  
+            end)
+        end
+    end
+    
     for i=-10,length do
         for j=-width,width do
             local p = {x=i, y=-2, z=j}
@@ -125,13 +158,9 @@ function generate_food()
             end)
         end
     end
-    -- wall at the end
-    minetest.after(length/5, function()
-        for j=-width,width do
-            core.set_node( {x=101, y=-1, z=j}, {name="feast_race:block"})
-            core.set_node( {x=101, y=0, z=j}, {name="feast_race:block"})
-            core.set_node( {x=101, y=1, z=j}, {name="feast_race:block"})
-        end
+    -- reset when wall reaches end
+    minetest.after(length/5, function()        
+        generate_level()
     end)
 end
 
