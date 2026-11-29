@@ -18,6 +18,40 @@ core.register_on_mods_loaded(function()
     end
 end)
 
+local feast_huds = {}
+local hud_def = {
+    type = "text", -- string
+    -- Type of element, can be "compass", "hotbar" (46 ¹), "image", "image_waypoint",
+    -- "inventory", "minimap" (44 ¹), "statbar", "text" or "waypoint"
+    -- ¹: minimal protocol version for client-side support
+    -- If undefined "text" will be used.
+
+    position = {x=0.5, y=0.8}, -- two numbers
+    -- Screen position, as a fraction of the screen size.
+    -- Where the element is drawn relative to it depends
+    -- on `alignment` and `offset`
+
+    name = "feast_score", -- string
+
+    scale = {x = 1, y = 1}, -- two numbers
+
+    text = "FeastScore: 0", -- string
+
+    -- text2 = "<text>", -- string
+
+    number = 0xFFFFFF, -- integer with range [u32]
+
+    item = 0, -- integer with range [u32]
+
+    z_index = 0, -- integer [s16]
+    -- Z index: lower z-index HUDs are displayed behind higher z-index HUDs
+
+    style = 0xF, -- integer [u32]
+
+    hideable = true, -- bool
+}
+local feast_scores = {}
+
 -- todo: change this so food spawning only happens once / is controlled
 -- stuck in ground, respawning?
 core.register_on_joinplayer(function(player)
@@ -25,6 +59,11 @@ core.register_on_joinplayer(function(player)
         local meta = player:get_meta()
 
         player:set_pos({x=0,y=-1,z=0})
+        local player_name = player:get_player_name()
+        
+        feast_huds[player_name] = player:hud_add(hud_def)
+        feast_scores[player_name] = 0
+
         if (meta:get_int("feast_intiialized") == 1) then
             return
         end
@@ -47,7 +86,13 @@ function generate_food()
             end
         end
     end
-    
 end
+
+-- update score on item eat
+core.register_on_item_eat(function(hp_change, replace_with_item, itemstack, user, pointed_thing)
+    local player_name = user:get_player_name()
+    feast_scores[player_name] += hp_change
+    user:hud_change(feast_huds[player_name], 'text', "Feast Score: "..feast_scores[player_name]*10)
+end)
 
 
