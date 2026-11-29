@@ -1,0 +1,7 @@
+-- Xanthus
+local path = core.get_modpath("feast_race")
+
+-- Load files
+
+dofile(path .. "/main.lua")
+dofile(path .. "/nodes.lua")
