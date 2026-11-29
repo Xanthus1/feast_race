@@ -9,7 +9,7 @@
 core.register_craftitem("ice_cream_snacks:ice_cream_blueberry", {
     description = "Tasty Blueberry Ice Cream!",
     inventory_image = "blueberry_ice_cream.png",
-    on_use = minetest.item_eat(10),
+    on_use = minetest.item_eat(4),
     groups = {food =1, eatable=1, food_icecream = 2}
 })
 

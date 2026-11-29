@@ -29,6 +29,7 @@ core.register_on_mods_loaded(function()
             for groupname, val in pairs(def.groups) do                
                 -- use if it's a food group with on_use (if tph isn't being used)
                 -- otherwise, need to match to the tph_eating group because on_use is removed.
+                -- todo: default apple / mushrooms are nodes not items. 
                 -- todo: still not perfect wheat and other stuff still seem to show up (wheat, flour, throwable eggs            
                 local is_edible = true -- def.description:match("Raw")==nil
                     and (
@@ -122,7 +123,7 @@ function initialize_level()
     feast_race.started = false
     feast_race.finishing = false
 
-    local players = minetest.get_connected_players()
+    local players = core.get_connected_players()
 	for i = 1, #players do
 		players[i]:set_pos({x=-15,y=-1,z=0})
         players[i]:set_look_horizontal(-3.14/2)        
@@ -158,7 +159,8 @@ function initialize_level()
     -- clear previous level
     for i=-10,feast_race.length do
         for j=-feast_race.width,feast_race.width do
-            minetest.after(math.max(0,i/100), function()
+            core.after(math.max(0,i/100), function()
+                core.remove_node({x=i, y=-3, z=j})      
                 core.remove_node({x=i, y=-2, z=j})                  
                 core.remove_node({x=i, y=-1, z=j})                  
                 core.remove_node({x=i, y=0, z=j})   
@@ -171,7 +173,7 @@ function initialize_level()
     for i=-20,0 do
         for j=-feast_race.width,feast_race.width do
             local p = {x=i, y=-2, z=j}
-            minetest.after(math.max(0,i/5), function()
+            core.after(math.max(0,i/5), function()
                 core.set_node( p, {name="feast_race:block"})   
             end)                     
         end
@@ -199,12 +201,15 @@ function start_race()
     -- feast_race.foods)
     core.after(3, function()
         core.chat_send_all("GO!")
+
+        -- spawn muncher
+        core.add_entity({x=-5, y=0, z=5}, "feast_race:muncher")
     end)
 
     -- math.randomseed(123) -- todo: use file seed and increment each generation?
 
     -- reset player scores and move positions to starting line
-    local players = minetest.get_connected_players()
+    local players = core.get_connected_players()
 	for i = 1, #players do
         local player = players[i]
         local player_name = player:get_player_name()
@@ -244,18 +249,18 @@ function start_race()
             elseif (i%12==1 or i%12==2) then
                 p.y-=1
             end
-            minetest.after(math.max(0,i/5), function()
+            core.after(math.max(0,i/5), function()
                 core.set_node( p, {name="feast_race:block"})                        
             end)      
             -- ceiling   
             local height = math.min(6,3+feast_race.width-math.abs(j))
-            minetest.after(math.max(0,i/5), function()
+            core.after(math.max(0,i/5), function()
                 core.set_node( {x=p.x,y=height,z=p.z}, {name="feast_race:block_gold"})                        
             end)     
         end
         -- lights
         if i%3==0 then
-            minetest.after(math.max(0,i/5), function()
+            core.after(math.max(0,i/5), function()
                 core.set_node({x=i, y=3, z=0}, {name="feast_race:light"})
                 core.set_node({x=i, y=3, z=-4}, {name="feast_race:light"})
                 core.set_node({x=i, y=3, z=4}, {name="feast_race:light"})
@@ -276,14 +281,14 @@ function start_race()
         -- at intervals of i, set a random table at an J position
         if i%3==0 then
             local rnd_j = math.floor(math.random(feast_race.width*2))-feast_race.width
-            minetest.after(math.max(0,i/5), function()
+            core.after(math.max(0,i/5), function()
                 core.set_node({x=i, y=-1, z=rnd_j}, {name="feast_race:table"})
                 core.add_item({x=i,y=0,z=rnd_j}, ItemStack(feast_race.foods[math.random(#feast_race.foods)]))            
             end)
         elseif i%6==5 then
             -- small tower
             local rnd_j = math.floor(math.random(feast_race.width*2))-feast_race.width
-            minetest.after(math.max(0,i/5), function()
+            core.after(math.max(0,i/5), function()
                 for k=-1,1 do
                     core.set_node({x=i, y=-2, z=rnd_j+k}, {name="feast_race:block"})
                     core.set_node({x=i, y=-1, z=rnd_j+k}, {name="feast_race:block"})
@@ -298,7 +303,7 @@ end
 
 -- race starting / finishing
 core.register_globalstep(function(dtime)
-    local players = minetest.get_connected_players()
+    local players = core.get_connected_players()
 	for i = 1, #players do
         local player = players[i]
         local player_name = player:get_player_name()
@@ -325,6 +330,6 @@ core.register_globalstep(function(dtime)
             if (feast_race.slow_status[player_name] <= 0) then
                 player:set_physics_override({speed=1.5})
             end
-        end
+        end     
 	end
 end)
