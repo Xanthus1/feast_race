@@ -111,7 +111,7 @@ function Muncher:on_step(dtime)
     if foot_node.name == 'feast_race:finish' and not feast_race.finishing then
         -- stop and finish game
         self.score += 50
-        core.chat_send_all("MUNCH: ".. self.score)
+        core.chat_send_all("Muncher: ".. self.score)
         feast_race.finish()
         self.next_think = 999 -- sit at the end until the game restarts
     end

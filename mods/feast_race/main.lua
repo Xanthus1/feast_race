@@ -69,7 +69,8 @@ core.register_on_mods_loaded(function()
                     end
                 end
                 -- update and force secondary use to eat     
-                -- todo: make a configurable setting           
+                -- todo: make a configurable setting      
+                --[[     
                 if not feast_race.tph_eating_enabled then
                     local on_use = def.on_use
                     core.override_item(item, {
@@ -77,6 +78,7 @@ core.register_on_mods_loaded(function()
                     })
                     def.on_use = nil
                 end
+                ]]
             end
         end
     end
