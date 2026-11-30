@@ -180,6 +180,10 @@ function initialize_level()
             core.set_node({x=feast_race.length+1,y=j,z=-feast_race.width-1}, {name="feast_race:block_gold"})
             core.set_node({x=feast_race.length+1,y=j,z=feast_race.width+1}, {name="feast_race:block_gold"})
         end
+
+        -- turkey table at the end
+        core.set_node( {x=feast_race.length+1, y=-1, z=0}, {name="feast_race:table"})
+        core.set_node( {x=feast_race.length+1, y=0, z=0}, {name="feast_race:turkey_4"})
     end)
 
     -- clear previous level

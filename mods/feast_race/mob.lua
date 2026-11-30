@@ -72,6 +72,29 @@ function Muncher:on_step(dtime)
         end
     end   
 
+    -- finish
+    if pos.x == feast_race.length+1 then
+        -- head towards turkey at finish
+        self.target_pos = {x=feast_race.length+1, y=0, z=0}        
+        if pos.z == self.target_pos.z then            
+            if core.get_node(pos).name:match("turkey") then
+                -- get 50 points for turkey
+                self.score += 50
+                core.chat_send_all("Muncher: ".. self.score)
+                core.remove_node(pos)
+            end
+            self.next_think = 999
+            return
+        end
+
+        if not feast_race.finishing then
+            -- stop and finish game
+            self.score += 50
+            core.chat_send_all("Muncher: ".. self.score)
+            feast_race.finish()
+        end
+    end
+
     -- simple snap movement
     local valid_path = false
     if self.target_pos~=nil then  
@@ -99,21 +122,6 @@ function Muncher:on_step(dtime)
             new_pos = right_pos
         end
         self.object:set_pos(new_pos)
-    end
-
-    -- finish
-    local i = -1
-    local foot_node = core.get_node({x=pos.x, y=pos.y+i, z=pos.z})
-    while foot_node.name == "air" do
-        i-=1 
-        foot_node = core.get_node({x=pos.x, y=pos.y+i, z=pos.z})
-    end
-    if foot_node.name == 'feast_race:finish' and not feast_race.finishing then
-        -- stop and finish game
-        self.score += 50
-        core.chat_send_all("Muncher: ".. self.score)
-        feast_race.finish()
-        self.next_think = 999 -- sit at the end until the game restarts
     end
 end
 
