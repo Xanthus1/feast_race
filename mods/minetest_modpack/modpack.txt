@@ -1,2 +1,0 @@
-name = minetest_modpack
-description = Meta-modpack containing mods from Minetest
