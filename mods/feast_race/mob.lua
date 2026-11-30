@@ -14,10 +14,14 @@ local Muncher = {
         spritediv = {x = 1, y = 1},
         initial_sprite_basepos = {x = 0, y = 0},
     },
-    next_think=1,
+    next_think=0,
     target_pos=nil,
     score = 0
 }
+
+function Muncher:get_score()
+    return self.score
+end
 
 function Muncher:on_step(dtime)
     self.next_think -= dtime
@@ -26,7 +30,7 @@ function Muncher:on_step(dtime)
         return
     end
 
-    self.next_think = 0.25
+    self.next_think = 0.2
 
     local pos      = self.object:get_pos()
     -- stay on plane of y=1
@@ -35,7 +39,7 @@ function Muncher:on_step(dtime)
     -- todo: default moving forward (x increases)
     -- zig zag, if you get close to wall, go slightly to the other direction
 
-    local objs = minetest.get_objects_inside_radius(pos, 10)
+    local objs = minetest.get_objects_inside_radius(pos, 8)
     
     self.target_pos = nil
     for n = 1, #objs do
@@ -43,12 +47,16 @@ function Muncher:on_step(dtime)
             obj = objs[n]:get_luaentity()
             if obj and obj.name == "__builtin:item" then
                 local item_pos = objs[n]:get_pos()
+                -- don't backtrack more than 2 spaces
+                if item_pos.x<=pos.x-2 then
+                    continue
+                end 
                 local dist = vector.distance(pos, item_pos)
                 if self.target_pos==nil then
                     self.target_pos = item_pos
                     if dist<1 then
                         self.score += 20
-                        core.chat_send_all("MUNCH: ".. self.score)
+                        core.chat_send_all("Muncher: ".. self.score)
                         objs[n]:remove()
                     end
                 elseif dist < vector.distance(pos, self.target_pos) then
@@ -56,7 +64,7 @@ function Muncher:on_step(dtime)
                     self.target_pos = item_pos
                     if dist<1 then
                         self.score += 20
-                        core.chat_send_all("MUNCH: ".. self.score)
+                        core.chat_send_all("Muncher: ".. self.score)
                         objs[n]:remove()
                     end
                 end
@@ -91,6 +99,21 @@ function Muncher:on_step(dtime)
             new_pos = right_pos
         end
         self.object:set_pos(new_pos)
+    end
+
+    -- finish
+    local i = -1
+    local foot_node = core.get_node({x=pos.x, y=pos.y+i, z=pos.z})
+    while foot_node.name == "air" do
+        i-=1 
+        foot_node = core.get_node({x=pos.x, y=pos.y+i, z=pos.z})
+    end
+    if foot_node.name == 'feast_race:finish' and not feast_race.finishing then
+        -- stop and finish game
+        self.score += 50
+        core.chat_send_all("MUNCH: ".. self.score)
+        feast_race.finish()
+        self.next_think = 999 -- sit at the end until the game restarts
     end
 end
 

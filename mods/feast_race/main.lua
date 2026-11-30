@@ -16,9 +16,23 @@ feast_race.scores = {}
 feast_race.slow_status = {}
 feast_race.started = false
 feast_race.finishing = false
+feast_race.muncher = nil
 
 feast_race.width = 8 -- half the width
-feast_race.length = 100
+feast_race.length = 70
+
+feast_race.finish = function()
+    feast_race.finishing = true
+    core.chat_send_all("Race ending in 3 seconds... EAT UP!")
+    core.after(3, function()         
+        core.chat_send_all("-- RESULTS --")        
+        for pname,score in pairs(feast_race.scores) do
+            core.chat_send_all(pname..": "..score*10)        
+        end
+        core.chat_send_all("Muncher: "..feast_race.muncher:get_luaentity():get_score())
+        initialize_level()
+    end)
+end
 
 if core.get_modpath("tph_eating") then
     feast_race.tph_eating_enabled = true
@@ -123,6 +137,10 @@ function initialize_level()
     feast_race.started = false
     feast_race.finishing = false
 
+    if feast_race.muncher then
+        feast_race.muncher:remove()
+    end
+
     local players = core.get_connected_players()
 	for i = 1, #players do
 		players[i]:set_pos({x=-15,y=-1,z=0})
@@ -149,10 +167,16 @@ function initialize_level()
     -- finish/wall at the end
     core.after(0.1, function()
         for j=-feast_race.width,feast_race.width do
-            core.set_node( {x=101, y=-2, z=j}, {name="feast_race:finish"})
-            core.set_node( {x=102, y=-1, z=j}, {name="feast_race:block"})
-            core.set_node( {x=102, y=0, z=j}, {name="feast_race:block"})
-            core.set_node( {x=102, y=1, z=j}, {name="feast_race:block"})
+            core.set_node( {x=feast_race.length+1, y=-2, z=j}, {name="feast_race:finish"})
+            core.set_node( {x=feast_race.length+2, y=-1, z=j}, {name="feast_race:block"})
+            core.set_node( {x=feast_race.length+2, y=0, z=j}, {name="feast_race:block"})
+            core.set_node( {x=feast_race.length+2, y=1, z=j}, {name="feast_race:block"})
+        end
+
+        -- walls
+        for j=-2,2 do
+            core.set_node({x=feast_race.length+1,y=j,z=-feast_race.width-1}, {name="feast_race:block_gold"})
+            core.set_node({x=feast_race.length+1,y=j,z=feast_race.width+1}, {name="feast_race:block_gold"})
         end
     end)
 
@@ -183,7 +207,8 @@ end
 -- update score on item eat
 core.register_on_item_eat(function(hp_change, replace_with_item, itemstack, user, pointed_thing)
     local player_name = user:get_player_name()
-    feast_race.scores[player_name] += hp_change
+    -- feast_race.scores[player_name] += hp_change
+    feast_race.scores[player_name] += 2 -- flat score, like the muncher
     user:hud_change(feast_race.huds[player_name], 'text', "Feast Score: "..feast_race.scores[player_name]*10)
 
     -- slowing down after eating, worse for raw/damaging foods
@@ -203,7 +228,7 @@ function start_race()
         core.chat_send_all("GO!")
 
         -- spawn muncher
-        core.add_entity({x=-5, y=0, z=5}, "feast_race:muncher")
+        feast_race.muncher = core.add_entity({x=-5, y=0, z=5}, "feast_race:muncher")
     end)
 
     -- math.randomseed(123) -- todo: use file seed and increment each generation?
@@ -314,15 +339,9 @@ core.register_globalstep(function(dtime)
         if foot_node.name == "feast_race:start" and not feast_race.started then
             start_race()
         elseif foot_node.name == "feast_race:finish" and not feast_race.finishing then
-            feast_race.finishing = true
-            core.chat_send_all("Race ending in 5 seconds... EAT UP!")
-            core.after(5, function()
-                initialize_level()    
-                core.chat_send_all("-- RESULTS --")        
-                for pname,score in pairs(feast_race.scores) do
-                    core.chat_send_all(pname..": "..score*10)        
-                end
-            end)
+            feast_race.finish()
+            feast_race.scores[player_name] += 5 -- 50 points
+            player:hud_change(feast_race.huds[player_name], 'text', "Feast Score: "..feast_race.scores[player_name]*10)
         end
 
         if feast_race.slow_status[player_name] and feast_race.slow_status[player_name] > 0 then
